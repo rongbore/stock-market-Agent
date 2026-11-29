@@ -8,6 +8,20 @@
 4. 两个日期同时留空时，使用北京时间截至昨日的最近 21 个自然日；也可同时填写历史起止日期，窗口最多 366 天，结束日必须早于北京时间当天。
 5. 点击 **Run workflow** 即允许本次只读获取公开供应商日历和行情。运行结束后，查看摘要并下载 **Artifacts → quick-research-运行编号**。
 
+如果旧运行提示日期窗口无效，返回工作流列表中的「快捷股票研究」页面，用 **Run workflow** 提交修改后的日期。旧运行里的 **Re-run jobs** 会沿用原输入。
+
+首次验收可把两项日期都留空，或填写 `2026-11-16` 至 `2026-11-20`。较长历史区间须分次提交。以下分法覆盖 `2022-10-01` 至 `2026-11-28`，相邻区间没有重复日期。
+
+| start_date | end_date |
+| --- | --- |
+| 2022-10-01 | 2023-09-30 |
+| 2023-10-01 | 2024-09-30 |
+| 2024-10-01 | 2025-09-30 |
+| 2025-10-01 | 2026-09-30 |
+| 2026-10-01 | 2026-11-28 |
+
+建议先完成一段，确认该次运行的 Artifacts 包含 `research.zip`，再提交其余区间。
+
 下载的 artifact 内包含 `research.zip`（生成且校验通过时）、`verification.json` 和 `action-result.json`。先解压 artifact，再解压 `research.zip`，打开其中的 `index.html` 查看研究页面、采集来源和日期诊断。artifact 保留 7 天。
 
 运行摘要和 `action-result.json` 的 `package` 字段记录内层 `research.zip` 的文件大小及 SHA-256。转存后可在 Windows PowerShell 中运行 `Get-FileHash .\research.zip -Algorithm SHA256`，与原运行摘要的值核对。

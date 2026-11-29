@@ -17,12 +17,12 @@ on:
           - sina
           - eastmoney
       start_date:
-        description: '起始日期 YYYY-MM-DD；两日期同时留空使用最近窗口'
+        description: '起始日期 YYYY-MM-DD；与结束日期相差最多 366 天。两项均留空则使用最近 21 个自然日'
         required: false
         default: ''
         type: string
       end_date:
-        description: '结束日期 YYYY-MM-DD；必须早于北京时间当天'
+        description: '结束日期 YYYY-MM-DD；须早于北京时间当天。若填写，请同时填写起始日期'
         required: false
         default: ''
         type: string
