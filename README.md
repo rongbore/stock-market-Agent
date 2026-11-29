@@ -1,9 +1,14 @@
 # stock-market-Agent
 股票辅脑
 
-查看行情明细时，解压快捷研究包并打开 `index.html`。如果有成功生成的研究，可以下载 `market-data.csv`，在 Excel 中按股票和日期筛选日线。
+## 网页快捷研究
 
-网页直接运行：[GitHub Actions 快捷研究](docs/quick-research-actions.md)，填写股票代码即可采集、生成并校验研究 ZIP，无需本地安装 Python。
+1. 打开[快捷股票研究工作流](https://github.com/rongbore/stock-market-Agent/actions/workflows/quick-research.yml)，点击 **Run workflow**，填股票代码并选数据源。两项日期都留空时使用最近 21 个自然日。自行指定日期时，两项须同时填写，跨度最多 366 天。
+2. 运行结束后，从 **Artifacts** 下载产物。先解压下载文件，再解压其中的 `research.zip`，打开 `index.html`。成功生成的研究可在首页打开，也可下载 `market-data.csv` 在 Excel 中筛选日线。
+
+网页触发、真实行情采集和下载校验均有实测记录。[操作指南与验收记录](docs/quick-research-actions.md#真实行情验收记录)
+
+## 本地运行
 
 最少配置运行：[快捷研究命令](docs/quick-market-research.md)，显式允许联网后获取供应商日历、行情和研究 ZIP；全部来源仍标未核验。
 
