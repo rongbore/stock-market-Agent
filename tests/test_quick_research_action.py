@@ -153,6 +153,17 @@ class QuickResearchActionTests(unittest.TestCase):
                 self.assertNotIn('### 本次请求', output)
                 self.assertNotIn('SECRET', output)
 
+    def test_overlong_dispatch_window_identifies_the_date_fields(self):
+        code, output, quick = self.run_action(self.builder(self.success), {
+            'RESEARCH_SYMBOLS': '002156.SZ', 'RESEARCH_UPSTREAM': 'sina',
+            'RESEARCH_START_DATE': '2022-10-01', 'RESEARCH_END_DATE': '2026-11-28',
+        })
+        self.assertEqual(code, 2)
+        self.assertIn('start_date 和 end_date', output)
+        self.assertIn('相差最多 366 天', output)
+        quick.assert_not_called()
+        self.assertFalse(self.directory.exists())
+
     def test_partial_package_is_verified_preserved_and_returns_two(self):
         code, output, _ = self.run_action(self.builder(self.partial, 2), {"RESEARCH_SYMBOLS": "000776.SZ,600519.SS"})
         self.assertEqual(code, 2)
