@@ -138,16 +138,28 @@ def _inputs():
     upstream = os.environ.get("RESEARCH_UPSTREAM", "")
     start = os.environ.get("RESEARCH_START_DATE", "")
     end = os.environ.get("RESEARCH_END_DATE", "")
-    if len(raw) > 200 or len(upstream) > 20 or len(start) > 10 or len(end) > 10:
-        raise ValueError("input length")
+    symbol_help = "symbols 需填写 1–5 个不重复的 A 股代码，例如 000776.SZ。"
+    if len(raw) > 200:
+        raise ValueError(symbol_help)
     symbols = re.split(r"[,，\s]+", raw.strip())
     if not 1 <= len(symbols) <= 5 or len(set(symbols)) != len(symbols):
-        raise ValueError("symbols count")
-    for symbol in symbols:
-        _symbol(symbol)
+        raise ValueError(symbol_help)
+    try:
+        for symbol in symbols:
+            _symbol(symbol)
+    except ValueError:
+        raise ValueError(symbol_help) from None
     if upstream not in ("sina", "eastmoney"):
-        raise ValueError("upstream")
-    window = resolve_market_window(start, end)
+        raise ValueError("upstream 请选择 sina 或 eastmoney。")
+    try:
+        if len(start) > 10 or len(end) > 10:
+            raise ValueError
+        window = resolve_market_window(start, end)
+    except ValueError:
+        raise ValueError(
+            "日期窗口无效。start_date 和 end_date 请同时留空，或同时填写 YYYY-MM-DD。"
+            "起始日期不能晚于结束日期，两者相差最多 366 天，结束日期须早于北京时间当天。"
+        ) from None
     return symbols, upstream, window
 
 
@@ -190,8 +202,8 @@ def _remove_package(package):
 def main():
     try:
         symbols, upstream, window = _inputs()
-    except (ValueError, TypeError):
-        _summary("输入无效：请提供 1–5 个不重复 A 股代码、明确的数据源及有效日期窗口。")
+    except ValueError as error:
+        _summary(f"输入无效：{error}")
         return 2
     directory = OUTPUT_DIRECTORY
     try:
