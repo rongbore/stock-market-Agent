@@ -110,6 +110,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ steps.upload-quick-research.outputs.artifact-id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/downloaded-quick-research
       - name: Verify downloaded research files and ZIP
         run: |
