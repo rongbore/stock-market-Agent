@@ -16,8 +16,17 @@ from scripts.market_date_window import resolve_market_window
 from scripts.offline_batch_research_runner import _canonical_json_bytes
 
 
+from scripts.provider_deadline import call_provider
+
+PROVIDER_TIMEOUT_SECONDS = 45
+
+
+class CalendarTimeout(TimeoutError):
+    """The separately fetched session calendar timed out."""
+
+
 def build_quick_research_package(symbols, upstream, *, start_date=None, end_date=None,
-                                 allow_network=False, calendar_fetcher=None, price_fetcher=None, now=None):
+                                 allow_network=False, calendar_fetcher=None, price_fetcher=None, now=None, provider_timeout=None):
     """Use separately fetched vendor sessions, not sessions inferred from prices."""
     if allow_network is not True:
         raise ValueError("explicit network opt-in required")
@@ -29,7 +38,12 @@ def build_quick_research_package(symbols, upstream, *, start_date=None, end_date
         raise ValueError("unique symbols and an explicit supported upstream required")
     window = resolve_market_window(start_date, end_date, now=now)
     calendar_fetcher = calendar_fetcher or fetch_sina_calendar
-    sessions, metadata = calendar_fetcher(window["start_date"], window["end_date"], now=now)
+    calendar_args = (window["start_date"], window["end_date"])
+    try:
+        sessions, metadata = (calendar_fetcher(*calendar_args, now=now) if provider_timeout is None
+                              else call_provider(calendar_fetcher, provider_timeout, *calendar_args, now=now))
+    except TimeoutError:
+        raise CalendarTimeout("calendar provider timed out") from None
     if type(sessions) is not list or not sessions or type(metadata) is not dict:
         raise ValueError("vendor calendar must provide sessions and metadata")
     _canonical_json_bytes(metadata)
@@ -40,7 +54,8 @@ def build_quick_research_package(symbols, upstream, *, start_date=None, end_date
                           "start_date": window["start_date"], "end_date": window["end_date"],
                           "source": source, "sessions": list(sessions)}} for symbol in sorted(symbols)]}
     validate_collection_request(request, now=now)
-    encoded, manifest = build_collected_batch_package(request, allow_network=True, fetcher=price_fetcher, now=now)
+    encoded, manifest = build_collected_batch_package(request, allow_network=True, fetcher=price_fetcher, now=now,
+                                                     provider_timeout=provider_timeout)
     with ZipFile(BytesIO(encoded)) as archive:
         files = {name: archive.read(name) for name in archive.namelist() if name != "manifest.json"}
     calendar_record = {"schema_version": "0.1", "vendor_metadata_supplied_unverified": metadata,
@@ -87,7 +102,8 @@ def main(argv=None):
         with tempfile.NamedTemporaryFile(mode="wb", dir=output.parent, delete=False) as stream:
             temporary = Path(stream.name)
         encoded, manifest = build_quick_research_package(args.symbols, args.upstream,
-            start_date=args.start_date, end_date=args.end_date, allow_network=args.allow_network)
+            start_date=args.start_date, end_date=args.end_date, allow_network=args.allow_network,
+            provider_timeout=PROVIDER_TIMEOUT_SECONDS)
         temporary.write_bytes(encoded)
         os.link(temporary, output)
     finally:

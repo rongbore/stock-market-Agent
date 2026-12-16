@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 from scripts.akshare_provider import _symbol
 from scripts.market_date_window import resolve_market_window
-from scripts.quick_market_research import main as quick_main
+from scripts.quick_market_research import CalendarTimeout, main as quick_main
 from scripts.verify_research_package import verify_research_package
 
 OUTPUT_DIRECTORY = Path("research-output")
@@ -18,6 +18,7 @@ SOURCE_NOTICE = ("来源内容已核验：否；历史可用性已核验：否�
 
 ACTION_MESSAGES = {
     "no_research_package": "采集或日历准备未产生研究包。",
+    "calendar_timeout": "交易日历采集超时，本次未开始行情采集。",
     "dependency_unavailable": "研究运行所需依赖不可用，本次未完成研究。",
     "output_or_execution_failed": "研究输出或执行发生错误，本次未完成研究。",
     "validation_failed": "研究输入或运行数据未通过校验，本次未完成研究。",
@@ -28,7 +29,8 @@ ACTION_MESSAGES = {
 }
 ITEM_STATUS_LABELS = {"RESEARCH_GENERATED_UNVERIFIED": "已生成 · 未核验",
                       "REVIEW_REQUIRED": "日期待核查", "FAILED_INPUT_OR_GENERATION": "输入或生成失败"}
-ITEM_REASON_LABELS = {"collection_failed": "供应商采集失败，未取得可用数据",
+ITEM_REASON_LABELS = {"collection_timeout": "供应商行情采集超时，未取得可用数据",
+                      "collection_failed": "供应商采集失败，未取得可用数据",
                       "snapshot_validation_failed": "快照结构、来源、时间或单位校验失败",
                       "item_validation_or_generation_failed": "输入校验或研究生成失败",
                       "calendar_date_mismatch": "返回日期与提供的日历不一致",
@@ -43,6 +45,8 @@ def _action_result(reason, stage="execution", *, status="ACTION_FAILED"):
 
 
 def _exception_reason(error):
+    if isinstance(error, CalendarTimeout):
+        return "calendar_timeout"
     if isinstance(error, ImportError):
         return "dependency_unavailable"
     if isinstance(error, OSError):
