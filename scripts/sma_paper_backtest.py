@@ -43,9 +43,55 @@ def run_buy_and_hold_paper_backtest(snapshot, *, evidence_as_of, expected_adjust
         slippage_bps=slippage_bps, execution_start_date=None, mode="buy_and_hold")
 
 
+def run_guarded_paper_replay(snapshot, *, execution_sessions, targets=None, window=None,
+                             **settings):
+    """Replay manual targets or SMA via the same strictly offline fill ledger."""
+    if (targets is None) == (window is None):
+        raise ValueError("provide exactly one of manual targets or an SMA window")
+    if not isinstance(execution_sessions, dict):
+        raise ValueError("execution_sessions must be an object")
+    return _run_paper_backtest(
+        snapshot, window=window if targets is None else 1,
+        execution_start_date=None, mode="sma" if targets is None else "manual",
+        execution_sessions=execution_sessions, targets=targets, **settings)
+
+
+def _session_limits(bars, prices, sessions):
+    """Require explicit, unverified session facts; never assume a 10% band."""
+    if set(sessions) != {bar["date"] for bar in bars}:
+        raise ValueError("execution_sessions must cover every observed date exactly")
+    result = {}
+    for bar, price in zip(bars, prices):
+        row = sessions[bar["date"]]
+        if type(row) is not dict or set(row) != {"tradable", "lower", "upper"}:
+            raise ValueError("execution session requires tradable/lower/upper")
+        if type(row["tradable"]) is not bool:
+            raise ValueError("tradable must be an explicit boolean")
+        if not row["tradable"]:
+            if row["lower"] is not None or row["upper"] is not None:
+                raise ValueError("non-tradable session requires null bands")
+            result[bar["date"]] = None
+            continue
+        low = _amount(row["lower"], "lower limit", 0.000001, 10 ** 9)
+        high = _amount(row["upper"], "upper limit", 0.000001, 10 ** 9)
+        if low >= high or not low <= price["open"] <= high:
+            raise ValueError("invalid limit band or open outside band")
+        result[bar["date"]] = (low, high)
+    return result
+
+
+def _manual_schedule(bars, targets):
+    if type(targets) is not dict or not targets or not targets.keys() <= {b["date"] for b in bars}:
+        raise ValueError("manual targets require one or more observed decision dates")
+    if any(type(weight) is not int or weight not in (0, 1) for weight in targets.values()):
+        raise ValueError("manual targets must be integer 0 or 1")
+    return [{"signal_date": b["date"], "target_weight": targets.get(b["date"])} for b in bars]
+
+
 def _run_paper_backtest(snapshot, *, evidence_as_of, expected_adjustment, window,
                         initial_cash, board_lot_size, commission_bps, minimum_fee,
-                        sell_tax_bps, slippage_bps, execution_start_date, mode):
+                        sell_tax_bps, slippage_bps, execution_start_date, mode,
+                        execution_sessions=None, targets=None):
     """Simulate one unadjusted symbol without borrowing or forced liquidation.
 
     Settings are mandatory assumptions, not inferred exchange or broker rules.
@@ -76,8 +122,14 @@ def _run_paper_backtest(snapshot, *, evidence_as_of, expected_adjustment, window
     for bar in bars:
         prices.append({key: _amount(bar[key], key, 0.000001, 10 ** 9)
                        for key in ("open", "high", "low", "close")})
-    schedule = sma_schedule(bars, window) if mode == "sma" else [
-        {"signal_date": None, "target_weight": 1} for _ in bars]
+    guarded = execution_sessions is not None
+    limits = _session_limits(bars, prices, execution_sessions) if guarded else None
+    if mode == "sma":
+        schedule = sma_schedule(bars, window)
+    elif mode == "manual":
+        schedule = _manual_schedule(bars, targets)
+    else:
+        schedule = [{"signal_date": None, "target_weight": 1} for _ in bars]
     with localcontext() as context:
         context.prec = 40
         cash, shares = cash0, 0
@@ -87,7 +139,7 @@ def _run_paper_backtest(snapshot, *, evidence_as_of, expected_adjustment, window
             # Earlier bars are signal warmup only: no fills, fees or equity marks.
             if execution_start is not None and bar["date"] < execution_start:
                 continue
-            if mode == "sma":
+            if mode in {"sma", "manual"}:
                 pending = schedule[index - 1] if index else None
             else:
                 # Fixed benchmark decision is declared before the first open.
@@ -95,12 +147,26 @@ def _run_paper_backtest(snapshot, *, evidence_as_of, expected_adjustment, window
                 pending = schedule[0] if index == 0 else None
             target = pending["target_weight"] if pending else None
             side = "buy" if target == 1 and shares == 0 else "sell" if target == 0 and shares > 0 else None
-            if side and bar["volume"] == 0:
-                skipped.append({"signal_date": pending["signal_date"], "date": bar["date"],
-                                "reason": "zero_reported_volume"})
-                side = None
             if side:
                 execution_price = price["open"] * (1 + slip if side == "buy" else 1 - slip)
+                reason = None
+                if guarded and limits[bar["date"]] is None:
+                    reason = "session_not_tradable"
+                elif bar["volume"] == 0:
+                    reason = "zero_reported_volume"
+                elif guarded:
+                    low, high = limits[bar["date"]]
+                    if side == "buy" and price["open"] == high:
+                        reason = "opens_at_upper_limit"
+                    elif side == "sell" and price["open"] == low:
+                        reason = "opens_at_lower_limit"
+                    elif not low <= execution_price <= high:
+                        reason = "slippage_price_outside_band"
+                if reason:
+                    skipped.append({"signal_date": pending["signal_date"], "date": bar["date"],
+                                    "reason": reason})
+                    side = None
+            if side:
                 if side == "buy":
                     # Binary-search affordable lots including minimum commission.
                     lo, hi = 0, min(int(cash / (execution_price * board_lot_size)),
@@ -143,7 +209,7 @@ def _run_paper_backtest(snapshot, *, evidence_as_of, expected_adjustment, window
                           "cash": float(cash), "shares": shares,
                           "equity": float(equity), "target_weight": schedule[index]["target_weight"]})
         final_equity = cash + shares * prices[-1]["close"]
-        return {
+        result = {
             "schema_version": "0.1", "symbol": dataset["symbol"],
             "status": "EXPERIMENTAL_PAPER_BACKTEST_UNVERIFIED",
             "assumptions": {"strategy": mode, "window": window if mode == "sma" else None,
@@ -151,7 +217,7 @@ def _run_paper_backtest(snapshot, *, evidence_as_of, expected_adjustment, window
                             "board_lot_size": board_lot_size, "commission_bps": commission_bps,
                             "minimum_fee": minimum_fee, "sell_tax_bps": sell_tax_bps,
                             "slippage_bps": slippage_bps,
-                            "execution": "next_observed_bar_open" if mode == "sma" else "first_observed_bar_open_predeclared",
+                            "execution": "next_observed_bar_open" if mode != "buy_and_hold" else "first_observed_bar_open_predeclared",
                             "adjustment": "unadjusted", "forced_liquidation": False,
                             "execution_start_date": execution_start,
                             "money_rounding": "decimal_calculation_without_currency_quantization"},
@@ -162,7 +228,7 @@ def _run_paper_backtest(snapshot, *, evidence_as_of, expected_adjustment, window
             "experimental_total_return": float(final_equity / cash0 - 1),
             "total_commission": float(total_commission), "total_sell_tax": float(total_tax),
             "total_slippage_cost": float(total_slippage),
-            "last_signal_has_no_next_bar": mode == "sma" and schedule[-1]["target_weight"] is not None,
+            "last_signal_has_no_next_bar": mode != "buy_and_hold" and schedule[-1]["target_weight"] is not None,
             "source_content_verified": False, "historical_point_in_time_verified": False,
             "exchange_calendar_checked": False,
             "limitations": ["No proof of historical data availability or source authenticity.",
@@ -172,3 +238,11 @@ def _run_paper_backtest(snapshot, *, evidence_as_of, expected_adjustment, window
                             "Final holdings are marked at the final close, not liquidated.",
                             "Experimental return is not a profitability claim or recommendation."],
         }
+        if guarded:
+            result["assumptions"]["session_gate"] = "caller_supplied_unverified"
+            result["assumptions"]["blocked_order_policy"] = "expires_no_automatic_retry"
+            result["limitations"][1] = (
+                "Caller-supplied bands and tradability are unverified. No auction, depth, "
+                "liquidity or partial-fill model; zero daily volume is an ex-post veto."
+            )
+        return result

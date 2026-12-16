@@ -25,6 +25,8 @@
 
 已有离线功能的运行入口、合成示例与验收边界见 [离线功能运行指南](docs/offline-workflows.md)。
 
+先用合成样例试跑 [离线模拟成交与历史日线回放](docs/guarded-paper-replay.md)：手工目标和均线回放共用一套模拟账本，不接券商。
+
 ## GitHub 上运行 TradingAgents
 
 使用 GitHub Actions 手动分析股票，调用 DeepSeek，生成中文 HTML 和 Markdown 报告。默认 NVDA，可改为 `600519.SS`、`000001.SZ`、`0700.HK` 等 Yahoo Finance 股票代码。只生成研究报告，不连接券商或提交交易。
