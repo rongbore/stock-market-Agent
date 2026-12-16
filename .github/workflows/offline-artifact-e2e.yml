@@ -92,19 +92,24 @@ jobs:
           SYNTHETIC_QUICK_RESEARCH_ARTIFACT_DIR: ${{ runner.temp }}/synthetic-quick-research
         run: python -m unittest -v tests.test_quick_research_action.QuickResearchActionTests.test_partial_run_builds_downloadable_report_and_csv_offline
       - name: Upload synthetic quick research files
+        id: upload-quick-research
         uses: actions/upload-artifact@v4
         with:
-          name: synthetic-quick-research-${{ github.run_id }}
+          name: synthetic-quick-research-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/synthetic-quick-research/research.zip
             ${{ runner.temp }}/synthetic-quick-research/verification.json
             ${{ runner.temp }}/synthetic-quick-research/action-result.json
           if-no-files-found: error
           retention-days: 1
+      - name: Verify current quick research artifact ID
+        env:
+          CURRENT_ARTIFACT_ID: ${{ steps.upload-quick-research.outputs.artifact-id }}
+        run: '[[ "$CURRENT_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]'
       - name: Download synthetic quick research files
         uses: actions/download-artifact@v4
         with:
-          name: synthetic-quick-research-${{ github.run_id }}
+          artifact-ids: ${{ steps.upload-quick-research.outputs.artifact-id }}
           path: ${{ runner.temp }}/downloaded-quick-research
       - name: Verify downloaded research files and ZIP
         run: |
@@ -113,7 +118,7 @@ jobs:
       - name: Upload synthetic artifact
         uses: actions/upload-artifact@v4
         with:
-          name: synthetic-e2e-${{ github.run_id }}
+          name: synthetic-e2e-${{ github.run_id }}-${{ github.run_attempt }}
           path: results/reports/
           if-no-files-found: error
           retention-days: 1
