@@ -19,6 +19,8 @@ from scripts.market_calendar_coverage import validate_calendar
 from scripts.market_date_window import resolve_market_window
 from scripts.offline_batch_research_runner import _canonical_json_bytes
 
+from scripts.provider_deadline import ProviderCleanupError, call_provider
+
 MAX_ITEMS = 5
 
 
@@ -73,7 +75,7 @@ def _market_data_csv(batch, datasets):
     return stream.getvalue().encode("utf-8-sig")
 
 
-def build_collected_batch_package(request, *, allow_network=False, fetcher=None, now=None):
+def build_collected_batch_package(request, *, allow_network=False, fetcher=None, now=None, provider_timeout=None):
     """Fetch each selected symbol once, isolate failures and recompute raw research."""
     if allow_network is not True:
         raise ValueError("explicit network opt-in required")
@@ -87,7 +89,14 @@ def build_collected_batch_package(request, *, allow_network=False, fetcher=None,
                  "historical_point_in_time_verified": False, "exchange_calendar_verified": False}
         snapshot = None
         try:
-            fetched = selected(symbol, request["start_date"], request["end_date"], adjust="")
+            args = (symbol, request["start_date"], request["end_date"])
+            fetched = (selected(*args, adjust="") if provider_timeout is None
+                       else call_provider(selected, provider_timeout, *args, adjust=""))
+        except TimeoutError:
+            entry["reason"] = "collection_timeout"
+            fetched = None
+        except ProviderCleanupError:
+            raise
         except Exception:
             fetched = None
         cutoff = (now if now is not None else datetime.now(timezone.utc)).isoformat()
@@ -122,7 +131,8 @@ def build_collected_batch_package(request, *, allow_network=False, fetcher=None,
                 "historical_point_in_time_verified": False, "exchange_calendar_verified": False,
                 "limitations": ["Single explicitly selected upstream; no cross-source agreement is asserted.",
                                 "Only structure-validated normalized snapshots are retained, not raw HTTP responses.",
-                                "Provider timeout/retry behavior is inherited; no transport deadline is added."]}
+                                ("Provider timeout/retry behavior is inherited; no transport deadline is added."
+                                 if provider_timeout is None else "Each provider call has a process deadline; no adapter retry is added.")]}
     with ZipFile(BytesIO(base_bytes)) as archive:
         files = {name: archive.read(name) for name in archive.namelist() if name != "manifest.json"}
     batch = json.loads(files["batch-result.json"])

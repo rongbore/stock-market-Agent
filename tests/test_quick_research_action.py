@@ -3,10 +3,12 @@ import csv
 import hashlib
 from io import BytesIO, StringIO
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import shutil
 import tempfile
+from time import sleep
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -18,6 +20,22 @@ from tests.test_batch_calendar_research import batch, job
 
 VALID_ENV = {'RESEARCH_SYMBOLS': '000776.SZ', 'RESEARCH_UPSTREAM': 'eastmoney',
              'RESEARCH_START_DATE': '2026-11-02', 'RESEARCH_END_DATE': '2026-11-06'}
+
+
+def offline_calendar(*args, **kwargs):
+    sessions = job()['config']['calendar']['sessions']
+    return sessions, {'interface': 'SYNTHETIC_calendar', 'full_date_list_sha256': 'a' * 64}
+
+
+def hung_calendar(*args, **kwargs):
+    sleep(20)
+    return offline_calendar()
+
+
+def stall_first_symbol(symbol, *args, **kwargs):
+    if symbol == '000001.SZ':
+        sleep(20)
+    return job(symbol)['config']['snapshot']
 
 
 class QuickResearchActionTests(unittest.TestCase):
@@ -74,6 +92,7 @@ class QuickResearchActionTests(unittest.TestCase):
                   return_value=(sessions, {'interface': 'SYNTHETIC_calendar',
                                            'full_date_list_sha256': 'a' * 64})) as calendar,
             patch('scripts.collect_batch_research.fetch_a_share_daily', side_effect=fetch_prices) as prices,
+            patch('scripts.quick_market_research.PROVIDER_TIMEOUT_SECONDS', None),
             contextlib.redirect_stdout(StringIO()),
         ):
             self.assertEqual(main(), 2)
@@ -107,6 +126,44 @@ class QuickResearchActionTests(unittest.TestCase):
         # CI can keep this validated fixture for the artifact round-trip check.
         if destination := os.environ.get('SYNTHETIC_QUICK_RESEARCH_ARTIFACT_DIR'):
             shutil.copytree(self.directory, destination)
+
+    def run_spawned_providers(self, calendar_fn, prices_fn):
+        env = dict(VALID_ENV, RESEARCH_SYMBOLS='000001.SZ,000776.SZ',
+                   GITHUB_STEP_SUMMARY=str(self.summary), GITHUB_OUTPUT=str(self.action_output))
+        before = {child.pid for child in multiprocessing.active_children()}
+        with (
+            patch.dict(os.environ, env),
+            patch('scripts.quick_research_action.OUTPUT_DIRECTORY', self.directory),
+            patch('scripts.quick_market_research.fetch_sina_calendar', calendar_fn),
+            patch('scripts.collect_batch_research.fetch_a_share_daily', prices_fn),
+            patch('scripts.quick_market_research.PROVIDER_TIMEOUT_SECONDS', 2),
+            contextlib.redirect_stdout(StringIO()),
+        ):
+            self.assertEqual(main(), 2)
+        self.assertEqual(before, {child.pid for child in multiprocessing.active_children()})
+        self.assertEqual(self.action_output.read_text(), 'artifacts_ready=true\n')
+        return json.loads((self.directory / 'action-result.json').read_text())
+
+    def test_hung_calendar_stops_before_prices_and_writes_only_diagnostics(self):
+        result = self.run_spawned_providers(hung_calendar, None)
+        self.assertEqual(result['reason'], 'calendar_timeout')
+        self.assertEqual(result['status'], 'ACTION_FAILED')
+        self.assertEqual(result['items'], [])
+        self.assertEqual({p.name for p in self.directory.iterdir()},
+                         {'action-result.json', 'verification.json'})
+        self.assertFalse(json.loads((self.directory / 'verification.json').read_text())['integrity_verified'])
+
+    def test_slow_first_symbol_keeps_only_successful_symbol_in_verified_zip(self):
+        result = self.run_spawned_providers(offline_calendar, stall_first_symbol)
+        self.assertEqual(result['status'], 'ACTION_PARTIAL_UNVERIFIED')
+        self.assertEqual(result['generated_count'], 1)
+        self.assertEqual(result['items'][0]['reason'], 'collection_timeout')
+        self.assertEqual(result['rerun_request']['symbols'], ['000001.SZ'])
+        self.assertTrue(json.loads((self.directory / 'verification.json').read_text())['integrity_verified'])
+        with ZipFile(self.directory / 'research.zip') as archive:
+            rows = list(csv.DictReader(StringIO(archive.read('market-data.csv').decode('utf-8-sig'))))
+            self.assertEqual({row['symbol'] for row in rows}, {'000776.SZ'})
+            self.assertIn('采集超时', archive.read('index.html').decode('utf-8'))
 
     def test_valid_env_explicit_safe_argv_and_success_artifacts(self):
         code, output, quick = self.run_action(self.builder(self.success_pair), {'RESEARCH_SYMBOLS': '000776.SZ，600519.SS'})

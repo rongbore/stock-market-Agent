@@ -20,7 +20,8 @@ BATCH_LABELS = {"ALL_RESEARCH_GENERATED_UNVERIFIED": "全部已生成 · 未核�
 
 
 PROVIDER_LABELS = {"sina": "新浪（sina）", "eastmoney": "东方财富（eastmoney）"}
-REASON_LABELS = {"collection_failed": "供应商采集失败，未取得可用数据",
+REASON_LABELS = {"collection_timeout": "供应商行情采集超时，未取得可用数据",
+                 "collection_failed": "供应商采集失败，未取得可用数据",
                  "snapshot_validation_failed": "快照结构、来源、时间或单位校验失败",
                  "item_validation_or_generation_failed": "输入校验或研究生成失败",
                  "calendar_date_mismatch": "返回日期与提供的日历不一致"}
