@@ -44,7 +44,7 @@ def run_buy_and_hold_paper_backtest(snapshot, *, evidence_as_of, expected_adjust
 
 
 def run_guarded_paper_replay(snapshot, *, execution_sessions, targets=None, window=None,
-                             **settings):
+                             execution_start_date=None, **settings):
     """Replay manual targets or SMA via the same strictly offline fill ledger."""
     if (targets is None) == (window is None):
         raise ValueError("provide exactly one of manual targets or an SMA window")
@@ -52,7 +52,7 @@ def run_guarded_paper_replay(snapshot, *, execution_sessions, targets=None, wind
         raise ValueError("execution_sessions must be an object")
     return _run_paper_backtest(
         snapshot, window=window if targets is None else 1,
-        execution_start_date=None, mode="sma" if targets is None else "manual",
+        execution_start_date=execution_start_date, mode="sma" if targets is None else "manual",
         execution_sessions=execution_sessions, targets=targets, **settings)
 
 
