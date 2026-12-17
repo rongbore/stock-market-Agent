@@ -92,28 +92,68 @@ jobs:
           SYNTHETIC_QUICK_RESEARCH_ARTIFACT_DIR: ${{ runner.temp }}/synthetic-quick-research
         run: python -m unittest -v tests.test_quick_research_action.QuickResearchActionTests.test_partial_run_builds_downloadable_report_and_csv_offline
       - name: Upload synthetic quick research files
+        id: upload-quick-research
         uses: actions/upload-artifact@v4
         with:
-          name: synthetic-quick-research-${{ github.run_id }}
+          name: synthetic-quick-research-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/synthetic-quick-research/research.zip
             ${{ runner.temp }}/synthetic-quick-research/verification.json
             ${{ runner.temp }}/synthetic-quick-research/action-result.json
           if-no-files-found: error
           retention-days: 1
-      - name: Download synthetic quick research files
+      - name: Verify current quick research artifact ID
+        env:
+          CURRENT_ARTIFACT_ID: ${{ steps.upload-quick-research.outputs.artifact-id }}
+        run: '[[ "$CURRENT_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]'
+      - name: Download synthetic quick research files (attempt 1)
+        id: download-quick-research-1
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.upload-quick-research.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/downloaded-quick-research-1
+      - name: Wait for newly uploaded artifact to be visible
+        if: steps.download-quick-research-1.outcome == 'failure'
+        run: sleep 3
+      - name: Download synthetic quick research files (attempt 2)
+        id: download-quick-research-2
+        if: steps.download-quick-research-1.outcome == 'failure'
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.upload-quick-research.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/downloaded-quick-research-2
+      - name: Wait before final download attempt
+        if: steps.download-quick-research-2.outcome == 'failure'
+        run: sleep 7
+      - name: Download synthetic quick research files (attempt 3)
+        id: download-quick-research-3
+        if: steps.download-quick-research-2.outcome == 'failure'
         uses: actions/download-artifact@v4
         with:
-          name: synthetic-quick-research-${{ github.run_id }}
-          path: ${{ runner.temp }}/downloaded-quick-research
+          artifact-ids: ${{ steps.upload-quick-research.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/downloaded-quick-research-3
       - name: Verify downloaded research files and ZIP
+        env:
+          DOWNLOAD_1: ${{ steps.download-quick-research-1.outcome }}
+          DOWNLOAD_2: ${{ steps.download-quick-research-2.outcome }}
+          DOWNLOAD_3: ${{ steps.download-quick-research-3.outcome }}
         run: |
-          diff -qr "$RUNNER_TEMP/synthetic-quick-research" "$RUNNER_TEMP/downloaded-quick-research"
-          python -m scripts.verify_research_package --input "$RUNNER_TEMP/downloaded-quick-research/research.zip"
+          if [ "$DOWNLOAD_1" = success ]; then attempt=1
+          elif [ "$DOWNLOAD_2" = success ]; then attempt=2
+          elif [ "$DOWNLOAD_3" = success ]; then attempt=3
+          else echo 'No download of this job’s artifact completed' >&2; exit 1; fi
+          downloaded="$RUNNER_TEMP/downloaded-quick-research-$attempt"
+          diff -qr "$RUNNER_TEMP/synthetic-quick-research" "$downloaded"
+          python -m scripts.verify_research_package --input "$downloaded/research.zip"
       - name: Upload synthetic artifact
         uses: actions/upload-artifact@v4
         with:
-          name: synthetic-e2e-${{ github.run_id }}
+          name: synthetic-e2e-${{ github.run_id }}-${{ github.run_attempt }}
           path: results/reports/
           if-no-files-found: error
           retention-days: 1

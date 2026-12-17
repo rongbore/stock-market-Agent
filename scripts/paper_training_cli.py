@@ -6,7 +6,8 @@ from pathlib import Path
 import sys
 
 from scripts.backtest_data_contract import build_backtest_dataset
-from scripts.paper_replay_cli import SETTINGS, _encode, _load
+from scripts.paper_replay_cli import (SETTINGS, _encode, _load, load_optional_calendar,
+                                      require_calendar_coverage)
 from scripts.paper_risk_metrics import paper_risk_metrics
 from scripts.sma_paper_backtest import MAX_BARS, _amount, _session_limits, run_guarded_paper_replay
 
@@ -17,7 +18,7 @@ MIN_TRAIN = 20
 MIN_TEST = 10
 
 
-def train_review(config):
+def train_review(config, *, calendar=None):
     if (type(config) is not dict or set(config) != FIELDS or config["schema_version"] != "0.1"
             or config["data_kind"] not in ("SYNTHETIC", "UNVERIFIED_LOCAL")):
         raise ValueError("unsupported local paper training config")
@@ -32,6 +33,7 @@ def train_review(config):
         raise ValueError("expected 1 to 2000 bars")
     bars = build_backtest_dataset(snapshot, expected_adjustment="unadjusted",
                                   evidence_as_of=settings["evidence_as_of"])["bars"]
+    coverage = require_calendar_coverage(config["data_kind"], calendar, snapshot)
     raw = snapshot["records"]
     dates = [b["date"] for b in bars]
     if type(sessions) is not dict or set(sessions) != set(dates):
@@ -111,7 +113,7 @@ def train_review(config):
                            else "SHADOW_REVIEW_CANDIDATE_ONLY")
     return {
         "schema_version": "0.1", "execution_mode": "OFFLINE_SIMULATION_ONLY",
-        "data_kind": config["data_kind"], "config_sha256": fingerprint,
+        "data_kind": config["data_kind"], "config_sha256": fingerprint, "calendar_coverage": coverage,
         "train_end": dates[a - 1], "validation_end": dates[b - 1], "evidence_end": dates[-1],
         "thresholds": training, "incumbent_window_unchanged": incumbent,
         "candidate_training_scores": scores, "frozen_candidate_window": frozen["window"] if frozen else None,
@@ -127,9 +129,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--calendar", type=Path, help="Separately sourced local session calendar")
     args = parser.parse_args(argv)
     try:
-        data = _encode(train_review(_load(args.input))) + b"\n"
+        data = _encode(train_review(_load(args.input), calendar=load_optional_calendar(args.calendar))) + b"\n"
         with args.output.open("xb") as stream:
             stream.write(data)
     except (ValueError, OSError, RecursionError, OverflowError) as exc:

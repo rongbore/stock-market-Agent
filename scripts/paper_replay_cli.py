@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import sys
 
+from scripts.backtest_data_contract import build_backtest_dataset
+from scripts.market_calendar_coverage import check_calendar_coverage
 from scripts.paper_risk_metrics import paper_risk_metrics
 from scripts.sma_paper_backtest import MAX_BARS, run_guarded_paper_replay
 
@@ -38,7 +40,33 @@ def _load(path):
     return json.loads(raw, object_pairs_hook=_unique)
 
 
-def build_report(config):
+def require_calendar_coverage(data_kind, calendar, snapshot):
+    """Reject gaps before simulation; a matching supplied list is not authentication."""
+    if calendar is None:
+        if data_kind == "SYNTHETIC":
+            return None
+        raise ValueError("UNVERIFIED_LOCAL requires a separately sourced trading calendar (--calendar)")
+    coverage = check_calendar_coverage(calendar, snapshot)
+    if coverage["status"] != "MATCH":
+        details = []
+        for name, field in (("missing", "missing_dates"), ("unexpected", "unexpected_dates")):
+            dates = coverage[field]
+            if dates:
+                details.append(f"{name} {len(dates)}: {', '.join(dates[:8])}")
+        raise ValueError("calendar coverage mismatch; no simulation: " + "; ".join(details))
+    return coverage
+
+
+def load_optional_calendar(path):
+    if path is None:
+        return None
+    calendar = _load(path)
+    if type(calendar) is not dict:
+        raise ValueError("calendar JSON must be an object")
+    return calendar
+
+
+def build_report(config, *, calendar=None):
     if (type(config) is not dict or set(config) != FIELDS or config["schema_version"] != "0.1"
             or config["data_kind"] not in ("SYNTHETIC", "UNVERIFIED_LOCAL")):
         raise ValueError("unsupported paper replay config")
@@ -54,6 +82,11 @@ def build_report(config):
             or (strategy.get("mode") == "sma" and set(strategy) == {"mode", "window"}
                 and type(strategy["window"]) is int)):
         raise ValueError("strategy must be manual targets or a fixed SMA window")
+    coverage = None
+    if calendar is not None or config["data_kind"] != "SYNTHETIC":
+        build_backtest_dataset(snapshot, expected_adjustment="unadjusted",
+                               evidence_as_of=settings["evidence_as_of"])
+        coverage = require_calendar_coverage(config["data_kind"], calendar, snapshot)
     fingerprint = hashlib.sha256(_encode(config)).hexdigest()
     run = run_guarded_paper_replay(
         snapshot, execution_sessions=config["execution_sessions"], expected_adjustment="unadjusted",
@@ -64,6 +97,7 @@ def build_report(config):
         "source_content_verified": False, "historical_point_in_time_verified": False,
         "verified_performance": False, "is_trading_advice": False,
         "simulation": run, "metrics": paper_risk_metrics(run),
+        "calendar_coverage": coverage,
     }
 
 
@@ -71,9 +105,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path, help="Local JSON replay config")
     parser.add_argument("--output", required=True, type=Path, help="New local JSON report")
+    parser.add_argument("--calendar", type=Path, help="Separately sourced local session calendar")
     args = parser.parse_args(argv)
     try:
-        payload = _encode(build_report(_load(args.input))) + b"\n"
+        payload = _encode(build_report(_load(args.input), calendar=load_optional_calendar(args.calendar))) + b"\n"
         # No overwrite, including input or an earlier report.
         with args.output.open("xb") as stream:
             stream.write(payload)

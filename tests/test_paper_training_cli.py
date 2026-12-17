@@ -29,7 +29,12 @@ class TrainingTests(unittest.TestCase):
 
     def test_unverified_local_can_only_create_shadow_review(self):
         self.config["data_kind"] = "UNVERIFIED_LOCAL"
-        result = train_review(self.config)
+        snap = self.config["snapshot"]
+        calendar = {"schema_version": "0.1", "exchange": snap["symbol"][-2:],
+                    "start_date": snap["start_date"], "end_date": snap["end_date"],
+                    "source": "synthetic validation fixture",
+                    "sessions": [bar["date"] for bar in snap["records"]]}
+        result = train_review(self.config, calendar=calendar)
         self.assertEqual(result["decision"], "SHADOW_REVIEW_CANDIDATE_ONLY")
         self.assertFalse(result["strategy_deployed"])
 
