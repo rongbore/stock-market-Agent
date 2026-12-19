@@ -1,0 +1,240 @@
+{
+  "data_kind": "SYNTHETIC",
+  "initial_cash_cents": 10000000,
+  "fee_bps": 5,
+  "sell_tax_bps": 5,
+  "universe": [
+    "000001.SZ",
+    "600000.SH",
+    "600001.SH",
+    "600002.SH"
+  ],
+  "calendar": [
+    "2026-01-05",
+    "2026-01-06",
+    "2026-01-07",
+    "2026-01-08"
+  ],
+  "bars": {
+    "2026-01-05": {
+      "000001.SZ": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      },
+      "600000.SH": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      },
+      "600001.SH": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      },
+      "600002.SH": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      }
+    },
+    "2026-01-06": {
+      "000001.SZ": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      },
+      "600000.SH": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      },
+      "600001.SH": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      },
+      "600002.SH": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      }
+    },
+    "2026-01-07": {
+      "000001.SZ": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      },
+      "600000.SH": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      },
+      "600001.SH": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      },
+      "600002.SH": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      }
+    },
+    "2026-01-08": {
+      "000001.SZ": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      },
+      "600000.SH": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      },
+      "600001.SH": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      },
+      "600002.SH": {
+        "open": 1000,
+        "close": 1000,
+        "low_limit": 900,
+        "high_limit": 1100,
+        "lot": 100,
+        "opening_volume": 10000,
+        "tradable": true
+      }
+    }
+  },
+  "signals": {
+    "2026-01-05": {
+      "000001.SZ": {
+        "available_at": "2026-01-05T15:00:00+08:00",
+        "model": 10,
+        "news": 0
+      },
+      "600000.SH": {
+        "available_at": "2026-01-05T15:00:00+08:00",
+        "model": 12,
+        "news": 0
+      },
+      "600001.SH": {
+        "available_at": "2026-01-05T15:00:00+08:00",
+        "model": -1,
+        "news": 0
+      },
+      "600002.SH": {
+        "available_at": "2026-01-05T15:00:00+08:00",
+        "model": -1,
+        "news": 0
+      }
+    },
+    "2026-01-06": {
+      "000001.SZ": {
+        "available_at": "2026-01-06T15:00:00+08:00",
+        "model": -1,
+        "news": 0
+      },
+      "600000.SH": {
+        "available_at": "2026-01-06T15:00:00+08:00",
+        "model": 10,
+        "news": 0
+      },
+      "600001.SH": {
+        "available_at": "2026-01-06T15:00:00+08:00",
+        "model": 20,
+        "news": 0
+      },
+      "600002.SH": {
+        "available_at": "2026-01-06T15:00:00+08:00",
+        "model": -1,
+        "news": 0
+      }
+    },
+    "2026-01-07": {
+      "000001.SZ": {
+        "available_at": "2026-01-07T15:00:00+08:00",
+        "model": -1,
+        "news": 0
+      },
+      "600000.SH": {
+        "available_at": "2026-01-07T15:00:00+08:00",
+        "model": -1,
+        "news": 0
+      },
+      "600001.SH": {
+        "available_at": "2026-01-07T15:00:00+08:00",
+        "model": -1,
+        "news": 0
+      },
+      "600002.SH": {
+        "available_at": "2026-01-07T15:00:00+08:00",
+        "model": -1,
+        "news": 0
+      }
+    }
+  }
+}
