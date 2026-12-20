@@ -18,7 +18,7 @@ def utc_stamp(raw):
 
 
 def audit_news(symbols, session, records):
-    """Reject uncertifiable timing; do not call sources or book simulated fills."""
+    """Audit timing and deduplicate deterministically; no source or fill calls."""
     if (type(symbols) is not list or not 1 <= len(symbols) <= 1000
             or any(type(s) is not str or not TICKER.fullmatch(s) for s in symbols)
             or len(set(symbols)) != len(symbols)):
@@ -29,7 +29,7 @@ def audit_news(symbols, session, records):
     if type(records) is not list or len(records) > 5000:
         raise ValueError("invalid evidence batch")
     approved = set(symbols)
-    accepted, rejected, seen = [], [], set()
+    accepted, rejected, candidates = [], [], []
     required = {"symbol", "source_url", "content_sha256", "published_at", "captured_at", "scope"}
     for index, row in enumerate(records):
         reason = None
@@ -58,18 +58,39 @@ def audit_news(symbols, session, records):
                     reason = "not_available_at_cutoff"
                 elif published < cutoff - timedelta(days=7):
                     reason = "stale"
-                elif (row["symbol"], digest) in seen:
-                    reason = "duplicate_content"
                 else:
-                    seen.add((row["symbol"], digest))
-                    accepted.append({**row, "published_at": published.isoformat(),
-                                     "captured_at": captured.isoformat()})
+                    candidates.append((index, {**row, "published_at": published.isoformat(),
+                                               "captured_at": captured.isoformat()}))
             except (ValueError, OverflowError):
                 reason = "invalid_provenance"
         if reason is not None:
             rejected.append({"row": index, "reason": reason})
+    # Only eligible-at-cutoff rows take part: a later revision cannot
+    # retrospectively disqualify evidence available at the decision time.
+    versions = {}
+    for _, row in candidates:
+        key = (row["symbol"], row["source_url"])
+        versions.setdefault(key, set()).add(row["content_sha256"])
+
+    # Stable selection independent of ingestion order. Compare normalized
+    # timestamps as datetimes, including fractional seconds.
+    candidates.sort(key=lambda item: (
+        item[1]["symbol"], item[1]["content_sha256"],
+        utc_stamp(item[1]["captured_at"]), utc_stamp(item[1]["published_at"]),
+        item[1]["source_url"], item[0]))
+    seen = set()
+    for index, row in candidates:
+        key = (row["symbol"], row["content_sha256"])
+        if len(versions[(row["symbol"], row["source_url"])]) > 1:
+            rejected.append({"row": index, "reason": "conflicting_source_versions"})
+        elif key in seen:
+            rejected.append({"row": index, "reason": "duplicate_content"})
+        else:
+            seen.add(key)
+            accepted.append(row)
+    rejected.sort(key=lambda row: row["row"])
     covered = {r["symbol"] for r in accepted}
-    accepted.sort(key=lambda r: (r["symbol"], r["captured_at"], r["content_sha256"]))
+    accepted.sort(key=lambda r: (r["symbol"], utc_stamp(r["captured_at"]), r["content_sha256"]))
     return {"cutoff": cutoff.isoformat(), "eligible_metadata": accepted, "rejected": rejected,
             "missing_direct_evidence": sorted(approved - covered),
             "source_content_verified": False, "can_execute": False}

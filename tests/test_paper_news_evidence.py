@@ -69,3 +69,51 @@ class EvidenceTests(unittest.TestCase):
     def test_stale_week(self):
         self.assertEqual(self.gate(evidence(published_at="2025-12-28T08:00:00+08:00"))
                          ["rejected"][0]["reason"], "stale")
+
+    def test_earliest_capture_wins_regardless_of_ingestion_order(self):
+        later = evidence(source_url="https://example.net/late", captured_at=DAY + "T00:45:00Z")
+        earlier = evidence(captured_at=DAY + "T08:40:00+08:00")
+        for rows in ((later, earlier), (earlier, later)):
+            result = self.gate(*rows)
+            self.assertEqual(result["eligible_metadata"][0]["source_url"], earlier["source_url"])
+            self.assertEqual(result["rejected"][0]["reason"], "duplicate_content")
+
+    def test_tied_capture_has_stable_source_selection(self):
+        a = row()
+        b = evidence(source_url="https://example.net/same-copy")
+        self.assertEqual(self.gate(a, b)["eligible_metadata"],
+                         self.gate(b, a)["eligible_metadata"])
+
+    def test_fractional_seconds_sort_chronologically(self):
+        base = row()
+        later = evidence(source_url="https://example.net/later",
+                         captured_at=DAY + "T00:40:00.1Z")
+        self.assertEqual(self.gate(later, base)["eligible_metadata"][0]["source_url"],
+                         base["source_url"])
+
+    def test_conflicting_versions_do_not_create_coverage(self):
+        a = row()
+        b = evidence(content_sha256="b" * 64)
+        for rows in ((a, b), (b, a)):
+            result = self.gate(*rows)
+            self.assertEqual(result["eligible_metadata"], [])
+            self.assertEqual(result["missing_direct_evidence"], [S])
+            self.assertEqual(result["rejected"], [
+                {"row": 0, "reason": "conflicting_source_versions"},
+                {"row": 1, "reason": "conflicting_source_versions"}])
+            self.assertFalse(result["can_execute"])
+
+    def test_late_revision_cannot_invalidate_cutoff_snapshot(self):
+        a = row()
+        b = evidence(content_sha256="b" * 64, captured_at=DAY + "T01:00:01Z")
+        self.assertEqual(self.gate(b, a)["eligible_metadata"], self.gate(a)["eligible_metadata"])
+        self.assertEqual(self.gate(b, a)["rejected"][0]["reason"], "not_available_at_cutoff")
+
+    def test_unambiguous_copy_survives_conflicting_url(self):
+        a = row()
+        b = evidence(content_sha256="b" * 64)
+        c = evidence(source_url="https://example.net/independent-copy")
+        result = self.gate(a, b, c)
+        self.assertEqual(len(result["eligible_metadata"]), 1)
+        self.assertEqual(result["eligible_metadata"][0]["source_url"], c["source_url"])
+        self.assertFalse(result["source_content_verified"])
