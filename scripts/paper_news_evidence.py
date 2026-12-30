@@ -3,18 +3,14 @@ from datetime import date, datetime, time, timedelta, timezone
 import re
 from urllib.parse import urlsplit
 
+if __package__:
+    from .evidence_time import utc_stamp
+else:
+    from evidence_time import utc_stamp
+
 BEIJING = timezone(timedelta(hours=8))
 TICKER = re.compile(r"[0-9]{6}\.(SH|SZ)")
 HASH = re.compile(r"[0-9a-f]{64}")
-
-
-def utc_stamp(raw):
-    if type(raw) is not str:
-        raise ValueError("timestamp must be text")
-    stamp = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    if stamp.utcoffset() is None:
-        raise ValueError("timestamp requires timezone")
-    return stamp.astimezone(timezone.utc)
 
 
 def audit_news(symbols, session, records):

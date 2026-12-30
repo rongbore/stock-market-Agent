@@ -2,8 +2,14 @@
 import hashlib
 import json
 import re
-from datetime import date, datetime, timezone
+from datetime import date
+from ipaddress import IPv6Address
 from urllib.parse import urlsplit
+
+if __package__:
+    from .evidence_time import utc_stamp as _stamp
+else:
+    from evidence_time import utc_stamp as _stamp
 
 _KEY = re.compile(r"[a-z0-9][a-z0-9._:-]{0,127}")
 _SHA = re.compile(r"[0-9a-f]{64}")
@@ -11,15 +17,6 @@ _EVENT = {"entity", "kind", "event_date", "event_key", "evidence", "impacts"}
 _ROW = {"source_url", "origin_group", "source_kind", "published_at",
         "captured_at", "content_sha256", "fact_sha256"}
 _IMPACT = {"subject", "relation", "direction", "horizon", "path", "condition", "invalidation"}
-
-
-def _stamp(value):
-    if type(value) is not str:
-        raise ValueError("invalid timestamp")
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if parsed.utcoffset() is None:
-        raise ValueError("timezone required")
-    return parsed.astimezone(timezone.utc)
 
 
 def _key(value):
@@ -41,12 +38,27 @@ def _text(value):
 
 
 def _url(value):
-    if type(value) is not str or not 1 <= len(value) <= 2048 or any(c.isspace() for c in value):
+    if (type(value) is not str or not 1 <= len(value) <= 2048
+            or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in value)
+            or "\\" in value or "#" in value):
         raise ValueError("invalid URL")
     url = urlsplit(value)
-    if url.scheme != "https" or not url.hostname or url.username or url.password or url.fragment:
+    if (url.scheme != "https" or not url.hostname or url.username is not None
+            or url.port == 0 or url.netloc.endswith(":") or "%" in url.hostname):
         raise ValueError("invalid URL")
-    return url.hostname.lower()
+    # Normalize only the host used for grouping, preserving the original URL.
+    if "[" in url.netloc:
+        host = IPv6Address(url.hostname)
+        if not re.fullmatch(r"\[[^\]]+\](?::[0-9]+)?", url.netloc):
+            raise ValueError("invalid IP literal")
+        return str(host.ipv4_mapped or host)
+    host = url.hostname.encode("idna").decode("ascii").lower().removesuffix(".")
+    if len(host) > 253 or any(
+        not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+        for label in host.split(".")
+    ):
+        raise ValueError("invalid source host")
+    return host
 
 
 def _impact(row):

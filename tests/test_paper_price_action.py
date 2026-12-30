@@ -31,6 +31,39 @@ def fixture():
 
 
 class TestPriceAction(unittest.TestCase):
+    def test_opposite_breakouts_override_matching_prior_structure(self):
+        for direction in (1, -1):
+            with self.subTest(direction=direction):
+                p = fixture()
+                p["frames"] = [make_frame("5m", 5, direction), make_frame("15m", 15, direction)]
+                last = p["frames"][1]["bars"][-1]
+                price = 1000 - direction * 30
+                last.update(open=price, high=price+5, low=price-5, close=price)
+                result = audit_price_action(p)
+                self.assertEqual(result["hypothesis"], "mixed_or_range_structure")
+                self.assertIsNotNone(result["analysis_key"])
+                self.assertFalse(result["can_score"])
+                self.assertFalse(result["can_execute"])
+
+    def test_one_breakout_with_other_inside_still_qualifies(self):
+        for direction, expected in [(1, "aligned_upside_structure"), (-1, "aligned_downside_structure")]:
+            p = fixture()
+            p["frames"] = [make_frame("5m", 5, direction), make_frame("15m", 15, direction)]
+            last = p["frames"][1]["bars"][-1]
+            last.update(open=1050, high=1100, low=900, close=1000)
+            self.assertEqual(audit_price_action(p)["hypothesis"], expected)
+
+    def test_no_timestamp_rounding_at_cutoff(self):
+        p = fixture()
+        last = p["frames"][0]["bars"][-1]
+        last["captured_at"] = "2027-01-04T01:45:00.0000001Z"
+        with self.assertRaises(ValueError):
+            audit_price_action(p)
+        last["captured_at"] = "2027-01-04T09:45:00.000001+08:00"
+        self.assertEqual(audit_price_action(p)["hypothesis"], "insufficient_evidence")
+        last["captured_at"] = "2027-01-04T09:45:00.000000+08:00"
+        self.assertEqual(audit_price_action(p)["hypothesis"], "aligned_upside_structure")
+
     def test_upside_and_exact_features(self):
         out = audit_price_action(fixture())
         self.assertEqual(out["hypothesis"], "aligned_upside_structure")

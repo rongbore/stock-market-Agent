@@ -15,6 +15,13 @@ def record(phase="opening_review"):
 
 
 class PublicArchiveTests(unittest.TestCase):
+    def test_reject_offset_rollover_and_fractional_seconds(self):
+        for clock in ("T10:45:00+08:60", "T09:45:00.000000+08:00"):
+            row = record()
+            row["evidence"][0]["available_at"] = DAY + clock
+            with self.assertRaises(ValueError):
+                validate_public_record(row, CALENDAR)
+
     def test_exact_cutoff_with_utc_normalizes(self):
         row = record()
         row["evidence"][0]["available_at"] = DAY + "T01:45:00Z"

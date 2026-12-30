@@ -18,13 +18,21 @@ Caller-supplied prior state, if present, is exactly
 `{"event_id": "...", "fact_sha256": "..."}` for the matching event. It is not
 modified by the gate.
 
+Radar and paper news timestamps require YYYY-MM-DDTHH:MM:SS with an
+optional 1–6 digit fractional second and Z or ±HH:MM. Extra precision and
+out-of-range offset minutes are rejected before cutoff comparisons.
+Invalid evidence is excluded. An invalid radar cutoff stops the audit.
+
 Evidence rows include original HTTPS URL, authoritative origin-group label,
 declared official/independent source kind, publication time, **actual** first
 capture time, content digest and digest of the normalized factual assertion.
 The digest does not prove that an article contains that assertion.
 Corroboration requires a declared official source or two metadata-distinct
 sources. The gate groups transitive same-origin/same-host/same-content/same-URL
-aliases; it cannot identify the true primary source, verify origin-group
+aliases. Host grouping normalizes case, a trailing DNS root dot, standard
+library IDNA names and equivalent IPv6 spellings. Malformed ports are
+rejected. This does not resolve domains, group all subdomains or establish
+publisher identity. The gate cannot identify the true primary source, verify origin-group
 labels or assess genuine independence. Publication after or capture after
 cutoff cannot qualify. Contradictory eligible fact digests block review;
 late conflicting rows remain diagnostics and do not alter earlier evidence.

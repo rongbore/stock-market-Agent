@@ -1,24 +1,19 @@
 """Offline, synthetic-only price-action diagnostics. Never constructs orders."""
 import argparse
-from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
 import re
 
-VERSION = "price_action_research_v1"
+if __package__:
+    from .evidence_time import utc_stamp as stamp
+else:
+    from evidence_time import utc_stamp as stamp
+
+VERSION = "price_action_research_v2"
 MAX_BYTES = 2 * 1024 * 1024
 INTERVALS = {"5m": 300, "15m": 900, "1h": 3600, "1d": 86400}
 LOOKBACK = 5
-
-
-def stamp(raw):
-    if type(raw) is not str:
-        raise ValueError("timestamp must be text")
-    value = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    if value.utcoffset() is None:
-        raise ValueError("timestamp requires timezone")
-    return value.astimezone(timezone.utc)
 
 
 def schema(value, keys):
@@ -143,13 +138,15 @@ def audit_price_action(payload):
         raise ValueError("duplicate interval")
     complete = all(f["status"] == "metadata_complete" for f in audited)
     features = [f["features"] for f in audited] if complete else []
+    structures = {f["structure"] for f in features}
+    breakouts = {f["range_position"] for f in features} - {"inside_prior_range"}
     if not complete:
         hypothesis = "insufficient_evidence"
     elif len(features) < 2:
         hypothesis = "single_timeframe_only"
-    elif all(f["structure"] == "rising" for f in features) and any(f["range_position"] == "above_prior_range" for f in features):
+    elif structures == {"rising"} and breakouts == {"above_prior_range"}:
         hypothesis = "aligned_upside_structure"
-    elif all(f["structure"] == "falling" for f in features) and any(f["range_position"] == "below_prior_range" for f in features):
+    elif structures == {"falling"} and breakouts == {"below_prior_range"}:
         hypothesis = "aligned_downside_structure"
     else:
         hypothesis = "mixed_or_range_structure"

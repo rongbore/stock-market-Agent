@@ -36,6 +36,34 @@ class RadarTest(unittest.TestCase):
         self.assertFalse(result["source_independence_verified"])
         return result
 
+    def test_host_aliases_do_not_create_corroboration(self):
+        for host, alias in [("one.example", "ONE.example."),
+                            ("例子.example", "xn--fsqu00a.example"),
+                            ("[2001:db8::1]", "[2001:0db8::1]")]:
+            with self.subTest(alias=alias):
+                rows = [evidence(host=host), evidence("origin-b", alias, B)]
+                result = self.audit(rows)
+                self.assertEqual(result["declared_distinct_sources"], 1)
+                self.assertEqual(result["diagnostics"], [])
+                self.assertFalse(result["metadata_review_ready"])
+                self.assertEqual(result, self.audit(rows[::-1]))
+
+    def test_malformed_source_cannot_qualify(self):
+        for host in ("one.example:invalid", "one.example:99999", "@one.example", "one..example"):
+            with self.subTest(host=host):
+                r = self.audit([evidence(host=host, kind="official")])
+                self.assertEqual(r["status"], "missing_evidence")
+                self.assertEqual(r["diagnostics"], [{"row": 0, "reason": "invalid_evidence"}])
+
+    def test_reject_lossy_or_invalid_time(self):
+        for stamp in ("2026-01-05T09:00:00.0000001+08:00", "2026-01-05T10:00:00+08:60"):
+            with self.subTest(stamp=stamp):
+                r = self.audit([evidence(captured=stamp, kind="official")])
+                self.assertEqual(r["status"], "missing_evidence")
+                self.assertEqual(r["diagnostics"], [{"row": 0, "reason": "invalid_evidence"}])
+                with self.assertRaises(ValueError):
+                    audit_event(event([]), stamp)
+
     def test_empty(self):
         self.assertEqual(self.audit([])["status"], "missing_evidence")
 
