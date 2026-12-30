@@ -27,6 +27,8 @@
 
 先用合成样例试跑 [离线模拟成交与历史日线回放](docs/guarded-paper-replay.md)：手工目标和均线回放共用一套模拟账本，不接券商。
 
+独立的[价格行为研究诊断](docs/paper-price-action-research.md)使用合成 K 线演示多周期结构、截止点证据、增量分析键及决策树，不产生交易分数或订单。
+
 ## GitHub 上运行 TradingAgents
 
 使用 GitHub Actions 手动分析股票，调用 DeepSeek，生成中文 HTML 和 Markdown 报告。默认 NVDA，可改为 `600519.SS`、`000001.SZ`、`0700.HK` 等 Yahoo Finance 股票代码。只生成研究报告，不连接券商或提交交易。
