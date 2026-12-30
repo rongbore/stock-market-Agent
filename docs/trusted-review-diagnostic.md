@@ -1,8 +1,14 @@
 # Trusted review diagnostic (informational only)
 
-The workflow uses `pull_request_target` and checks out the protected default
-branch, **not PR-head code**. It has read-only token permissions and makes no
-merge or repository-write API calls.
+The diagnostic uses the ordinary `pull_request` and `pull_request_review`
+events with read-only permissions. It needs no repository secrets or
+write access. Its checkout explicitly selects the repository's default
+branch for the Python diagnostic and disables credential persistence.
+Keep that ref explicit. The default PR checkout would load proposed code.
+
+The workflow definition itself can come from the PR merge commit.
+Treat its output as informational only. Fork approvals or merge conflicts
+can delay or prevent a run. A missing result never authorizes a merge.
 
 It retrieves all changed-file and review pages and asks GitHub for reviewer
 collaborator permissions. Permission lookup errors are not trusted. Missing
