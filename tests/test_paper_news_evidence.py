@@ -23,6 +23,13 @@ class EvidenceTests(unittest.TestCase):
     def gate(self, *rows):
         return audit_news([S], DAY, list(rows))
 
+    def test_imprecise_capture_cannot_invalidate_timely_news(self):
+        for clock in ("T01:00:00.0000001Z", "T02:00:00+00:60"):
+            later = row(captured_at=DAY + clock, content_sha256="b" * 64)
+            r = self.gate(row(), later)
+            self.assertEqual(r["eligible_metadata"], self.gate(row())["eligible_metadata"])
+            self.assertEqual(r["rejected"], [{"row": 1, "reason": "invalid_provenance"}])
+
     def test_same_cutoff_different_timezone(self):
         r = self.gate(evidence(captured_at=DAY + "T01:00:00Z"))
         self.assertEqual(len(r["eligible_metadata"]), 1)

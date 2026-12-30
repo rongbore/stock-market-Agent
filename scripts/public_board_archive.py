@@ -6,18 +6,23 @@ from datetime import date, datetime, time, timedelta, timezone
 import re
 from urllib.parse import urlsplit
 
+if __package__:
+    from .evidence_time import utc_stamp
+else:
+    from evidence_time import utc_stamp
+
 BEIJING = timezone(timedelta(hours=8))
 PHASES = {"premarket": time(9), "opening_review": time(9, 45), "after_close": time(17)}
 RECORD = {"day", "phase", "summary", "evidence"}
 EVIDENCE = {"label", "url", "data_at", "available_at"}
-STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def _stamp(value):
-    if not isinstance(value, str) or not STAMP.fullmatch(value):
-        raise ValueError("evidence time must include seconds and an explicit UTC offset")
-    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(BEIJING)
+    try:
+        return utc_stamp(value, whole_seconds=True).astimezone(BEIJING)
+    except OverflowError as exc:
+        raise ValueError("evidence timestamp outside Beijing time range") from exc
 
 
 def _text(value, limit):
